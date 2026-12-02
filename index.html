@@ -23,7 +23,6 @@
     text-rendering: optimizeLegibility;
   }
 
-  /* ===== 3D 画布层 ===== */
   #scene {
     position: fixed; inset: 0;
     display: block;
@@ -31,7 +30,7 @@
     z-index: 0;
   }
 
-  /* ===== 2D 文字层（永远在画布之上，不参与遮挡） ===== */
+  /* 2D 文字层：独立于 3D 画布，永远在最上方 */
   .ui {
     position: fixed; inset: 0;
     z-index: 2;
@@ -62,7 +61,6 @@
   .to {
     margin-top: .30em;
     font-size: clamp(13px, 2.1vh, 24px);
-    font-weight: 400;
     letter-spacing: .18em;
     padding-left: .18em;
     color: rgba(230, 236, 246, .94);
@@ -117,37 +115,37 @@ var TAU = Math.PI * 2;
 var canvas = document.getElementById('scene');
 var ctx = canvas.getContext('2d', { alpha: false });
 
-/* ================= 舞台几何（世界坐标 → 屏幕） ================= */
-var Y_BOTTOM   = -1.00;    // 树底
-var Y_TREE_TOP =  0.78;    // 树梢
-var STAR_Y     =  0.845;   // 星心
-var STAR_R     =  0.052;   // 星半径（世界单位，平面小星）
+/* ================= 舞台几何 ================= */
+var Y_BOTTOM   = -1.00;
+var Y_TREE_TOP =  0.78;
+var STAR_Y     =  0.845;
+var STAR_R     =  0.050;
 var Y_MIN = Y_BOTTOM;
 var Y_MAX = STAR_Y + STAR_R;
 var Y_CENTER = (Y_MIN + Y_MAX) / 2;
 var Y_HALF   = (Y_MAX - Y_MIN) / 2;
 
-var CAM_Z  = 5.2;          // 相机 z
-var CONE_R = 0.60;         // 树底半径
+var CAM_Z  = 5.2;
+var CONE_R = 0.60;
 
 var W = 0, H = 0, DPR = 1;
 var cx = 0, cy = 0;
 var stageTop = 0, stageBottom = 0, stageH = 0;
 var pxPerUnit = 1, focal = 1;
 
-/* ================= 颜色与精灵 ================= */
+/* ================= 调色板 ================= */
 var PALETTE = {
-  pink:  [255, 178, 196],
-  rose:  [255, 140, 172],
-  blush: [255, 214, 230],
-  gold:  [243, 222, 168],
-  ice:   [204, 224, 255],
-  white: [255, 255, 255],
-  cyan:  [126, 232, 255],
-  lilac: [201, 164, 255],
-  coral: [255, 150, 120],
-  mint:  [150, 255, 205],
-  sky:   [150, 200, 255]
+  white: [255, 253, 250],
+  ice:   [226, 236, 255],
+  blush: [255, 226, 236],
+  pink:  [255, 186, 202],
+  rose:  [255, 146, 178],
+  gold:  [244, 226, 176],
+  cyan:  [150, 236, 255],
+  lilac: [206, 172, 255],
+  coral: [255, 160, 128],
+  mint:  [160, 255, 210],
+  sky:   [160, 205, 255]
 };
 
 function makeSprite(rgb) {
@@ -157,10 +155,10 @@ function makeSprite(rgb) {
   var g = c.getContext('2d');
   var r = rgb[0], gg = rgb[1], b = rgb[2];
   var grd = g.createRadialGradient(S / 2, S / 2, 0, S / 2, S / 2, S / 2);
-  grd.addColorStop(0,    'rgba(' + Math.min(255, r + 40) + ',' + Math.min(255, gg + 40) + ',' + Math.min(255, b + 40) + ',1)');
-  grd.addColorStop(0.30, 'rgba(' + r + ',' + gg + ',' + b + ',1)');
-  grd.addColorStop(0.38, 'rgba(' + r + ',' + gg + ',' + b + ',0.52)');
-  grd.addColorStop(0.58, 'rgba(' + r + ',' + gg + ',' + b + ',0.10)');
+  grd.addColorStop(0,    'rgba(' + r + ',' + gg + ',' + b + ',1)');
+  grd.addColorStop(0.42, 'rgba(' + r + ',' + gg + ',' + b + ',1)');
+  grd.addColorStop(0.52, 'rgba(' + r + ',' + gg + ',' + b + ',0.52)');
+  grd.addColorStop(0.68, 'rgba(' + r + ',' + gg + ',' + b + ',0.10)');
   grd.addColorStop(1,    'rgba(' + r + ',' + gg + ',' + b + ',0)');
   g.fillStyle = grd;
   g.fillRect(0, 0, S, S);
@@ -170,13 +168,12 @@ function makeSprite(rgb) {
 var SPR = {};
 Object.keys(PALETTE).forEach(function (k) { SPR[k] = makeSprite(PALETTE[k]); });
 
-/* ================= 工具函数 ================= */
 function clamp01(v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 function easeInOutCubic(t) { return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; }
 function easeOutCubic(t) { return 1 - Math.pow(1 - t, 3); }
 function rnd(a, b) { return a + Math.random() * (b - a); }
 
-/* ================= 尺寸与投影 ================= */
+/* ================= 尺寸 / 投影 ================= */
 function resize() {
   W = window.innerWidth;
   H = window.innerHeight;
@@ -195,7 +192,6 @@ function resize() {
   cx = W * 0.5;
   cy = (stageTop + stageBottom) * 0.5;
 
-  // 世界高度 2*Y_HALF 映射到 0.97 个舞台高度
   pxPerUnit = (stageH * 0.5) / Y_HALF * 0.93;
   focal = pxPerUnit * CAM_Z;
 
@@ -209,83 +205,90 @@ function project(x, y, z) {
 
 /* ================= 树体粒子 ================= */
 var P = [];
-var COUNT = 1500;
+var COUNT = 2600;
 var FLIGHT_KEYS = ['cyan', 'lilac', 'coral', 'gold', 'mint', 'sky', 'rose', 'white'];
 
 function buildTree() {
   P.length = 0;
   for (var i = 0; i < COUNT; i++) {
-    var t = 1 - Math.sqrt(Math.random());    // 按锥面面积分布：底部密、顶部疏，避免树尖过曝
+    var t = 1 - Math.sqrt(Math.random());   // 按锥面面积分布：底部密、顶部疏
     var ang, rf;
 
-    if (Math.random() < 0.72) {
-      // 缠绕螺旋主线（三条）
-      ang = t * TAU * 8.2 + (i % 3) * (TAU / 3) + rnd(-0.30, 0.30);
-      rf  = 0.94 + rnd(-0.06, 0.06);
+    if (Math.random() < 0.70) {
+      ang = t * TAU * 8.6 + (i % 3) * (TAU / 3) + rnd(-0.28, 0.28);
+      rf  = 0.95 + rnd(-0.06, 0.06);
     } else {
-      // 内部散点填充
       ang = Math.random() * TAU;
       rf  = 0.30 + Math.random() * 0.65;
     }
 
-    var tier = 1 + 0.05 * Math.sin(t * Math.PI * 9.5);
-    var rr = CONE_R * Math.max(0.05, Math.pow(1 - t, 0.94)) * rf * tier + rnd(-0.012, 0.012);
-    var y  = Y_BOTTOM + (Y_TREE_TOP - Y_BOTTOM) * t + rnd(-0.006, 0.006);
+    var tier = 1 + 0.045 * Math.sin(t * Math.PI * 9.5);
+    var rr = CONE_R * Math.max(0.05, Math.pow(1 - t, 0.94)) * rf * tier + rnd(-0.010, 0.010);
+    var y  = Y_BOTTOM + (Y_TREE_TOP - Y_BOTTOM) * t + rnd(-0.005, 0.005);
 
-    // 粒子尺寸：0.1 ~ 0.5，偏小为主，层次分明
-    var size = 0.1 + Math.pow(Math.random(), 1.6) * 0.4;
+    var size = 0.1 + Math.pow(Math.random(), 1.55) * 0.4;
 
-    // 配色：樱花粉主色 + 少量淡金装饰
+    // 白色 / 淡粉为主，少量淡金与冰蓝
     var v = Math.random();
-    var key = v < 0.08 ? 'gold'
-            : v < 0.12 ? 'ice'
-            : v < 0.15 ? 'white'
-            : v < 0.58 ? 'pink'
-            : v < 0.84 ? 'rose'
-            : 'blush';
+    var key = v < 0.30 ? 'white'
+            : v < 0.56 ? 'blush'
+            : v < 0.74 ? 'pink'
+            : v < 0.86 ? 'rose'
+            : v < 0.93 ? 'gold'
+            : 'ice';
 
     P.push({
       ang: ang, rr: Math.max(rr, 0.004), y: y, size: size, key: key,
       fkey: FLIGHT_KEYS[(Math.random() * FLIGHT_KEYS.length) | 0],
       phase: Math.random() * TAU,
-      tw: rnd(0.7, 2.6),                       // 闪烁速度
-      swirl: rnd(-0.9, 0.9),                   // 飞入时的缠绕角
-      delay: Math.random() * 0.30,             // 错峰聚合
-      sr: rnd(1.7, 3.0),                       // 起始半径（画面之外）
+      tw: rnd(0.7, 2.6),
+      swirl: rnd(-0.9, 0.9),
+      delay: Math.random() * 0.30,
+      sr: rnd(1.7, 3.0),
       sang: Math.random() * TAU,
       sy0: rnd(-1.7, 1.7)
     });
   }
 }
 
-/* ================= 树底银河光环 ================= */
-var RING = [];
+/* ================= 树底银河：密集环带 + 外扩粒子 ================= */
+var HALO = [];
+var DRIFT = [];
 
 function buildRing() {
-  RING.length = 0;
-  for (var i = 0; i < 240; i++) {
-    RING.push({
-      r: rnd(0.18, 1.10),
+  HALO.length = 0;
+  DRIFT.length = 0;
+
+  for (var i = 0; i < 780; i++) {
+    HALO.push({
       a: Math.random() * TAU,
-      sp: rnd(0.0005, 0.0016),
-      dr: rnd(0.015, 0.075),
-      size: rnd(0.10, 0.38),
+      r: 0.78 + Math.pow(Math.random(), 0.65) * 0.18,
+      y: Y_BOTTOM + rnd(-0.010, 0.035),
+      size: rnd(0.07, 0.22),
       ph: Math.random() * TAU,
-      key: Math.random() < 0.72 ? 'pink' : (Math.random() < 0.5 ? 'blush' : 'white')
+      sp: rnd(0.0004, 0.0013),
+      key: Math.random() < 0.55 ? 'blush' : (Math.random() < 0.6 ? 'pink' : 'white')
+    });
+  }
+
+  for (var j = 0; j < 220; j++) {
+    DRIFT.push({
+      a: Math.random() * TAU,
+      r: rnd(0.80, 1.16),
+      dr: rnd(0.02, 0.10),
+      size: rnd(0.08, 0.24),
+      ph: Math.random() * TAU,
+      key: Math.random() < 0.5 ? 'pink' : (Math.random() < 0.5 ? 'blush' : 'white')
     });
   }
 }
 
 function updateRing(dt) {
-  for (var i = 0; i < RING.length; i++) {
-    var it = RING[i];
-    it.r += it.dr * dt / 1000;
-    it.a += it.sp * dt;
-    if (it.r > 1.16) {
-      it.r = rnd(0.14, 0.32);
-      it.a = Math.random() * TAU;
-      it.size = rnd(0.10, 0.28);
-    }
+  for (var i = 0; i < DRIFT.length; i++) {
+    var d = DRIFT[i];
+    d.r += d.dr * dt / 1000;
+    d.a += 0.0006 * dt;
+    if (d.r > 1.22) { d.r = 0.78; d.a = Math.random() * TAU; }
   }
 }
 
@@ -301,14 +304,14 @@ function makeSnow(initial) {
     ph: Math.random() * TAU,
     sw: rnd(0.0004, 0.0014),
     vy: rnd(2.5, 9) * (H / 800),
-    size: rnd(0.6, 2.0),
+    size: rnd(0.5, 1.7),
     key: SNOW_KEYS[(Math.random() * SNOW_KEYS.length) | 0]
   };
 }
 
 function initSnow() {
   SNOW.length = 0;
-  var n = Math.max(55, Math.min(120, Math.round(W * H / 14000)));
+  var n = Math.max(60, Math.min(130, Math.round(W * H / 13000)));
   for (var i = 0; i < n; i++) SNOW.push(makeSnow(true));
 }
 
@@ -318,10 +321,10 @@ var nextBurst = 0;
 
 function burst() {
   var bx = W * rnd(0.12, 0.88);
-  var by = stageTop + stageH * rnd(0.08, 0.68);
+  var by = stageTop + stageH * rnd(0.08, 0.62);
   var cols = ['rose', 'pink', 'gold', 'ice', 'lilac', 'coral', 'white'];
   var key = cols[(Math.random() * cols.length) | 0];
-  var n = 46 + ((Math.random() * 36) | 0);
+  var n = 46 + ((Math.random() * 34) | 0);
   var speed = rnd(0.05, 0.11) * Math.min(W, H);
 
   for (var i = 0; i < n; i++) {
@@ -333,13 +336,13 @@ function burst() {
       vy: Math.sin(a) * v - speed * 0.10,
       life: 0,
       max: rnd(900, 1800),
-      size: rnd(1.2, 3.0),
+      size: rnd(1.1, 2.6),
       key: Math.random() < 0.22 ? 'white' : key
     });
   }
 }
 
-/* ================= 绘制：树 ================= */
+/* ================= 绘制：树体 ================= */
 function drawTree(now, rot, openProg) {
   for (var i = 0; i < P.length; i++) {
     var p = P[i];
@@ -363,119 +366,148 @@ function drawTree(now, rot, openProg) {
 
     var depth = clamp01((z + 0.9) / 1.8);
     var twi = 0.5 + 0.5 * Math.sin(now * 0.0016 * p.tw + p.phase);
-    var d = p.size * 22 * (k / pxPerUnit);
+    var d = p.size * 16 * (k / pxPerUnit);
 
-    var alpha = (0.30 + 0.40 * twi) * (0.58 + 0.42 * depth);
+    var alpha = (0.28 + 0.40 * twi) * (0.55 + 0.45 * depth);
     alpha = clamp01(alpha) * (0.45 + 0.55 * easeOutCubic(e));
 
-    var bd = d * 2.4;
+    var bd = d * 1.95;
     ctx.globalAlpha = alpha;
     ctx.drawImage(SPR[p.key], sx - bd / 2, sy - bd / 2, bd, bd);
 
-    // 飞入阶段：彩色粒子与最终色叠化
     if (e < 0.72) {
       ctx.globalAlpha = (1 - e) * 0.62;
-      var fd = bd * 1.06;
+      var fd = bd * 1.05;
       ctx.drawImage(SPR[p.fkey], sx - fd / 2, sy - fd / 2, fd, fd);
     }
   }
 }
 
-/* ================= 绘制：缠绕螺旋光带 ================= */
-var STRAND_TURNS = 5.6;
+/* ================= 绘制：缠绕光带（连续缎带） ================= */
+var RIBBON_TURNS = 3.3;
 
-function drawSpiral(now, rot, reveal, fade) {
-  var pulse = (now / 2300) % 1;
-
-  for (var s = 0; s < 3; s++) {
-    var dir = s === 1 ? -1 : 1;
-    var phase = s * TAU / 3;
-    var key = s === 0 ? 'gold' : (s === 1 ? 'blush' : 'pink');
-
-    for (var j = 0; j < 280; j++) {
-      var u = j / 279;
-      if (u > reveal) break;
-
-      var y = Y_BOTTOM + (Y_TREE_TOP - Y_BOTTOM) * u;
-      var r = CONE_R * Math.pow(1 - u, 1.06) * 1.05;
-      var ang = dir * u * TAU * STRAND_TURNS + phase + rot;
-      var x = r * Math.cos(ang);
-      var z = r * Math.sin(ang);
-
-      var k  = focal / (CAM_Z - z);
-      var sx = cx + x * k;
-      var sy = cy - (y - Y_CENTER) * k;
-
-      var du = u - pulse;
-      du -= Math.round(du);
-      var amp = Math.exp(-(du * du) / 0.010);
-
-      var a = (0.13 + 0.62 * amp) * fade * (0.55 + 0.45 * Math.sin(now * 0.0045 + j * 0.22));
-      if (a <= 0.02) continue;
-
-      var d = 3.2 + 3.8 * amp;
-      var bd = d * 2.6;
-      ctx.globalAlpha = Math.min(1, a);
-      ctx.drawImage(SPR[key], sx - bd / 2, sy - bd / 2, bd, bd);
-    }
+function ribbonPoints(rot) {
+  var N = 440, pts = [], i;
+  for (i = 0; i <= N; i++) {
+    var u = i / N;
+    var y = Y_BOTTOM + (Y_TREE_TOP - Y_BOTTOM) * u;
+    var r = CONE_R * Math.pow(1 - u, 0.98) * 1.04 + 0.008;
+    var ang = u * TAU * RIBBON_TURNS + rot;
+    var x = r * Math.cos(ang);
+    var z = r * Math.sin(ang);
+    var k = focal / (CAM_Z - z);
+    pts.push([cx + x * k, cy - (y - Y_CENTER) * k]);
   }
+  return pts;
 }
 
-/* ================= 绘制：树底银河 ================= */
+function strokeRange(pts, from, to) {
+  ctx.beginPath();
+  for (var i = from; i <= to; i++) {
+    if (i === from) ctx.moveTo(pts[i][0], pts[i][1]);
+    else ctx.lineTo(pts[i][0], pts[i][1]);
+  }
+  ctx.stroke();
+}
+
+function drawRibbon(now, rot, reveal, fade) {
+  if (reveal <= 0 || fade <= 0) return;
+
+  var pts = ribbonPoints(rot);
+  var N = pts.length - 1;
+  var end = Math.floor(N * reveal);
+
+  // 外层柔光
+  ctx.globalAlpha = 0.11 * fade;
+  ctx.lineWidth = 16;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(255,214,226,1)';
+  ctx.shadowColor = 'rgba(255,170,200,0.9)';
+  ctx.shadowBlur = 26;
+  strokeRange(pts, 0, end);
+
+  // 缎带主体（偏暖白）
+  ctx.globalAlpha = 0.82 * fade;
+  ctx.lineWidth = 5.5;
+  ctx.strokeStyle = 'rgba(255,246,242,1)';
+  ctx.shadowBlur = 10;
+  strokeRange(pts, 0, end);
+
+  // 内芯高光
+  ctx.globalAlpha = 0.90 * fade;
+  ctx.lineWidth = 2.0;
+  ctx.strokeStyle = 'rgba(255,255,255,1)';
+  ctx.shadowBlur = 4;
+  strokeRange(pts, 0, end);
+
+  // 流动亮段
+  var ppos = ((now / 2600) % 1) * reveal;
+  var half = 0.055;
+  var i0 = Math.max(0, Math.floor((ppos - half) * N));
+  var i1 = Math.min(end, Math.floor((ppos + half) * N));
+  if (i1 > i0) {
+    ctx.globalAlpha = 0.95 * fade;
+    ctx.lineWidth = 10;
+    ctx.strokeStyle = 'rgba(255,255,255,1)';
+    ctx.shadowColor = 'rgba(255,220,235,1)';
+    ctx.shadowBlur = 22;
+    strokeRange(pts, i0, i1);
+  }
+
+  ctx.shadowBlur = 0;
+}
+
+/* ================= 绘制：树底银河光环 ================= */
 function drawRing(now, rot, fade) {
   if (fade <= 0) return;
 
   var bottomSy = cy - (Y_BOTTOM - Y_CENTER) * pxPerUnit;
 
-  // 大面积柔和粉色辉光
-  ctx.globalAlpha = 0.085 * fade;
-  var gw = Math.min(W * 1.05, stageH * 1.65);
-  var gh = gw * 0.30;
+  // 大面积粉色雾光
+  ctx.globalAlpha = 0.13 * fade;
+  var gw = Math.min(W * 1.10, stageH * 1.85);
+  var gh = gw * 0.26;
   ctx.drawImage(SPR.pink, cx - gw / 2, bottomSy - gh / 2, gw, gh);
 
-  ctx.globalAlpha = 0.050 * fade;
-  var gw2 = gw * 1.22, gh2 = gw2 * 0.26;
+  ctx.globalAlpha = 0.08 * fade;
+  var gw2 = gw * 1.16, gh2 = gw2 * 0.22;
   ctx.drawImage(SPR.blush, cx - gw2 / 2, bottomSy - gh2 / 2, gw2, gh2);
 
-  // 发光环线（多圈交错）
-  for (var ringIdx = 0; ringIdx < 3; ringIdx++) {
-    var rr = 0.46 + ringIdx * 0.16;
-    var spd = 0.42 + ringIdx * 0.07;
-    ctx.beginPath();
-    for (var a2 = 0; a2 <= 72; a2++) {
-      var ang2 = a2 / 72 * TAU + rot * spd;
-      var kk = focal / (CAM_Z - rr * Math.sin(ang2));
-      var px2 = cx + rr * Math.cos(ang2) * kk;
-      var py2 = bottomSy + rr * Math.sin(ang2) * kk * 0.16;
-      if (a2 === 0) ctx.moveTo(px2, py2); else ctx.lineTo(px2, py2);
-    }
-    ctx.closePath();
-    ctx.globalAlpha = (0.16 - ringIdx * 0.03) * fade;
-    ctx.strokeStyle = ringIdx === 1 ? 'rgba(255,214,230,1)' : 'rgba(255,178,196,1)';
-    ctx.lineWidth = 1.7;
-    ctx.shadowColor = 'rgba(255,160,190,0.9)';
-    ctx.shadowBlur = 10;
-    ctx.stroke();
+  // 密集环带
+  var i, it, a, x, z, k, sx, sy, d, bd, twi;
+  for (i = 0; i < HALO.length; i++) {
+    it = HALO[i];
+    a = it.a + rot * 0.55;
+    x = it.r * Math.cos(a);
+    z = it.r * Math.sin(a);
+    k = focal / (CAM_Z - z);
+    sx = cx + x * k;
+    sy = bottomSy + z * k * 0.13;
+
+    twi = 0.55 + 0.45 * Math.sin(now * 0.0024 + it.ph);
+
+    ctx.globalAlpha = (0.50 + 0.40 * twi) * fade;
+    d = it.size * 22;
+    bd = d * 1.95;
+    ctx.drawImage(SPR[it.key], sx - bd / 2, sy - bd / 2, bd, bd);
   }
-  ctx.shadowBlur = 0;
 
-  for (var i = 0; i < RING.length; i++) {
-    var it = RING[i];
-    var a = it.a + rot * 0.42;
-    var x = it.r * Math.cos(a);
-    var z = it.r * Math.sin(a);
+  // 外扩扩散粒子
+  for (i = 0; i < DRIFT.length; i++) {
+    it = DRIFT[i];
+    a = it.a + rot * 0.45;
+    x = it.r * Math.cos(a);
+    z = it.r * Math.sin(a);
+    k = focal / (CAM_Z - z);
+    sx = cx + x * k;
+    sy = bottomSy + z * k * 0.13;
 
-    var k  = focal / (CAM_Z - z);
-    var sx = cx + x * k;
-    var sy = bottomSy + z * k * 0.16;
+    var edge = clamp01((1.24 - it.r) / 0.46);
+    twi = 0.5 + 0.5 * Math.sin(now * 0.0022 + it.ph);
 
-    var edge = clamp01((1.14 - it.r) / 0.40);
-    var twi = 0.5 + 0.5 * Math.sin(now * 0.0022 + it.ph);
-
-    ctx.globalAlpha = 0.72 * fade * edge * (0.38 + 0.62 * twi);
-
-    var d = it.size * 24;
-    var bd = d * 2.7;
+    ctx.globalAlpha = 0.55 * fade * edge * (0.4 + 0.6 * twi);
+    d = it.size * 26;
+    bd = d * 2.0;
     ctx.drawImage(SPR[it.key], sx - bd / 2, sy - bd / 2, bd, bd);
   }
 }
@@ -488,7 +520,6 @@ function drawStar(now, fade) {
   var puls = 0.75 + 0.25 * Math.sin(now * 0.0022);
   var R = STAR_R * pxPerUnit * (1 + 0.045 * Math.sin(now * 0.0028));
 
-  // 柔和光晕
   ctx.globalAlpha = 0.26 * fade * puls;
   var gd = R * 6;
   ctx.drawImage(SPR.gold, p.sx - gd / 2, p.sy - gd / 2, gd, gd);
@@ -497,7 +528,6 @@ function drawStar(now, fade) {
   var gd2 = R * 10;
   ctx.drawImage(SPR.white, p.sx - gd2 / 2, p.sy - gd2 / 2, gd2, gd2);
 
-  // 平面五角星
   ctx.globalAlpha = fade * (0.86 + 0.14 * puls);
   ctx.save();
   ctx.translate(p.sx, p.sy);
@@ -568,7 +598,7 @@ function updateFireworks(now, dt, formed) {
     ctx.globalAlpha = Math.max(0, (1 - k) * (0.95 - 0.45 * k));
 
     var d = f.size * (1 - 0.35 * k);
-    var bd = d * 3.0;
+    var bd = d * 2.6;
     ctx.drawImage(SPR[f.key], f.x - bd / 2, f.y - bd / 2, bd, bd);
   }
 }
@@ -576,7 +606,7 @@ function updateFireworks(now, dt, formed) {
 /* ================= 主循环 ================= */
 var t0 = 0, last = 0, spin = 0;
 var userTarget = 0, userCur = 0;
-var OPEN_MS = 5600;   // 开场聚合时长（约 360° 旋转）
+var OPEN_MS = 5600;
 
 function render(now) {
   if (!t0) { t0 = now; last = now; }
@@ -591,49 +621,37 @@ function render(now) {
   var starFade = clamp01((t - OPEN_MS * 0.88) / 900);
 
   if (openProg < 1) spin = TAU * easeInOutCubic(openProg);
-  else spin += dt * 0.00032;
+  else spin += dt * 0.00030;
 
   userCur += (userTarget - userCur) * 0.07;
   var rot = spin + userCur;
 
-  // 纯黑基底
   ctx.globalCompositeOperation = 'source-over';
   ctx.globalAlpha = 1;
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, W, H);
 
-  // 叠加发光
   ctx.globalCompositeOperation = 'lighter';
 
   updateRing(dt);
   drawRing(now, rot, ringFade);
-
   drawTree(now, rot, openProg);
-
-  if (reveal > 0) drawSpiral(now, rot, reveal, clamp01((t - OPEN_MS) / 800));
-
+  drawRibbon(now, rot, reveal, clamp01((t - OPEN_MS) / 800));
   drawStar(now, starFade);
-
   drawSnow(now, dt);
-
   updateFireworks(now, dt, formed);
 
   ctx.globalAlpha = 1;
   requestAnimationFrame(render);
 }
 
-/* ================= 交互 & 启动 ================= */
+/* ================= 交互 / 启动 ================= */
 window.addEventListener('pointermove', function (e) {
   userTarget = (e.clientX / W - 0.5) * 1.35;
 }, { passive: true });
 
-window.addEventListener('resize', function () {
-  resize();
-});
-
-window.addEventListener('orientationchange', function () {
-  setTimeout(resize, 120);
-});
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });
 
 buildTree();
 buildRing();
