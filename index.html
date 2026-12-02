@@ -28,7 +28,11 @@
     display: block;
     width: 100%; height: 100%;
     z-index: 0;
+    cursor: grab;
+    touch-action: none;
   }
+
+  #scene.dragging { cursor: grabbing; }
 
   /* 2D 文字层：独立于 3D 画布，永远在最上方 */
   .ui {
@@ -102,7 +106,7 @@
     <h1>Merry Christmas</h1>
     <p class="to">To：午餐盒</p>
   </div>
-  <p class="hint">MOVE TO ROTATE</p>
+  <p class="hint">DRAG TO ROTATE</p>
   <p class="sign">--梧桐雨</p>
 </div>
 
@@ -131,7 +135,7 @@ var CONE_R = 0.60;
 var W = 0, H = 0, DPR = 1;
 var cx = 0, cy = 0;
 var stageTop = 0, stageBottom = 0, stageH = 0;
-var pxPerUnit = 1, focal = 1;
+var pxPerUnit = 1, focal = 1, baseFocal = 1;
 
 /* ================= 调色板 ================= */
 var PALETTE = {
@@ -194,6 +198,7 @@ function resize() {
 
   pxPerUnit = (stageH * 0.5) / Y_HALF * 0.93;
   focal = pxPerUnit * CAM_Z;
+  baseFocal = focal;
 
   initSnow();
 }
@@ -606,6 +611,7 @@ function updateFireworks(now, dt, formed) {
 /* ================= 主循环 ================= */
 var t0 = 0, last = 0, spin = 0;
 var userTarget = 0, userCur = 0;
+var zoomCur = 1, zoomTarget = 1;
 var OPEN_MS = 5600;
 
 function render(now) {
@@ -623,7 +629,10 @@ function render(now) {
   if (openProg < 1) spin = TAU * easeInOutCubic(openProg);
   else spin += dt * 0.00030;
 
-  userCur += (userTarget - userCur) * 0.07;
+  zoomCur += (zoomTarget - zoomCur) * 0.08;
+  focal = baseFocal * zoomCur;
+
+  userCur += (userTarget - userCur) * 0.10;
   var rot = spin + userCur;
 
   ctx.globalCompositeOperation = 'source-over';
@@ -634,10 +643,17 @@ function render(now) {
   ctx.globalCompositeOperation = 'lighter';
 
   updateRing(dt);
+
+  // 放大时整体轻微下移，保证树顶星星不侵入标题区
+  var panY = (zoomCur - 1) * 0.14 * H;
+  ctx.save();
+  ctx.translate(0, panY);
   drawRing(now, rot, ringFade);
   drawTree(now, rot, openProg);
   drawRibbon(now, rot, reveal, clamp01((t - OPEN_MS) / 800));
   drawStar(now, starFade);
+  ctx.restore();
+
   drawSnow(now, dt);
   updateFireworks(now, dt, formed);
 
@@ -646,9 +662,73 @@ function render(now) {
 }
 
 /* ================= 交互 / 启动 ================= */
-window.addEventListener('pointermove', function (e) {
-  userTarget = (e.clientX / W - 0.5) * 1.35;
-}, { passive: true });
+/* 点击火花 */
+function sparkAt(x, y) {
+  var cols = ['rose', 'pink', 'gold', 'white', 'blush'];
+  var speed = rnd(0.03, 0.075) * Math.min(W, H);
+  for (var i = 0; i < 52; i++) {
+    var a = Math.random() * TAU;
+    var v = speed * rnd(0.35, 1.2);
+    FW.push({
+      x: x, y: y,
+      vx: Math.cos(a) * v,
+      vy: Math.sin(a) * v - speed * 0.06,
+      life: 0,
+      max: rnd(600, 1400),
+      size: rnd(1.0, 2.4),
+      key: cols[(Math.random() * cols.length) | 0]
+    });
+  }
+}
+
+/* 拖动旋转 */
+var dragging = false, lastX = 0, startX = 0, startT = 0, startUser = 0, moved = 0;
+var clickTimer = 0;
+
+canvas.addEventListener('pointerdown', function (e) {
+  dragging = true;
+  moved = 0;
+  lastX = e.clientX;
+  startX = e.clientX;
+  startT = Date.now();
+  startUser = userTarget;
+  canvas.classList.add('dragging');
+  if (canvas.setPointerCapture) {
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+  }
+});
+
+canvas.addEventListener('pointermove', function (e) {
+  if (!dragging) return;
+  var dx = e.clientX - lastX;
+  lastX = e.clientX;
+  moved += Math.abs(dx);
+  userTarget = startUser + (e.clientX - startX) / W * 3.2;
+});
+
+canvas.addEventListener('pointerup', function (e) {
+  if (!dragging) return;
+  dragging = false;
+  canvas.classList.remove('dragging');
+
+  var dur = Date.now() - startT;
+  if (moved < 10 && dur < 320) {
+    var px = e.clientX, py = e.clientY;
+    clearTimeout(clickTimer);
+    clickTimer = setTimeout(function () { sparkAt(px, py); }, 230);
+  }
+});
+
+canvas.addEventListener('pointercancel', function () {
+  dragging = false;
+  canvas.classList.remove('dragging');
+});
+
+/* 双击缩放 */
+window.addEventListener('dblclick', function () {
+  clearTimeout(clickTimer);
+  zoomTarget = zoomTarget > 1 ? 1 : 1.12;
+});
 
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', function () { setTimeout(resize, 120); });

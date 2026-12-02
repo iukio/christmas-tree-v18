@@ -8,7 +8,9 @@ Open `index.html` in any modern browser, or visit the GitHub Pages site.
 
 ## Interactions
 
-- Move the mouse horizontally to rotate the tree around its axis
+- Drag horizontally to rotate the tree around its axis
+- Click anywhere to burst a shower of sparks
+- Double-click to zoom in / out
 - Opening sequence: colourful particles fly in from all around, spin ~360°, then assemble into the tree
 
 ## Notes
